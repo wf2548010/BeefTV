@@ -104,11 +104,24 @@ export async function runStoryboardPiece(piece: StoryboardPiece, config: AiConfi
             throw error;
         }
         const video = result.video;
+        const videoUrl = video?.url || video?.dataUrl;
+        const videoStorageKey = video?.storageKey;
+        const lastFrameUrl = video?.lastFrame?.url || video?.lastFrame?.dataUrl;
+        const lastFrameStorageKey = video?.lastFrame?.storageKey;
+        if (!videoUrl && !videoStorageKey) {
+            const error = new Error("这一镜没有视频");
+            if (!isGenerationTaskCancelled(error, options.signal)) {
+                current = patchStoryboardShot(current, shotId, { status: "failed" });
+                options.onPiece?.(current);
+            }
+            throw error;
+        }
         current = patchStoryboardShot(current, shotId, {
-            status: video?.url || video?.dataUrl ? "generated" : "failed",
-            videoUrl: video?.url || video?.dataUrl,
-            videoStorageKey: video?.storageKey,
-            lastFrameUrl: video?.lastFrame?.url || video?.lastFrame?.dataUrl,
+            status: "generated",
+            videoUrl,
+            videoStorageKey,
+            lastFrameUrl,
+            lastFrameStorageKey,
         });
         options.onPiece?.(current);
     }

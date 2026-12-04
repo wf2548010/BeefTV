@@ -104,6 +104,7 @@ button.storyboard-who { display: flex; flex-direction: column; align-items: flex
 .storyboard-scroll.is-off { display: none; }
 .storyboard-scroll > span { position: absolute; top: 0; left: 0; height: 12px; border-radius: 999px; background: var(--user-ink-muted); }
 .storyboard-card { flex: 0 0 320px; width: 320px; min-width: 320px; max-width: 320px; display: flex; flex-direction: column; gap: 8px; border: 1px solid transparent; border-radius: 16px; background: transparent; padding: 8px; text-align: left; }
+.storyboard-card-pick { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; min-width: 0; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; }
 .storyboard-card.is-on { border-color: var(--user-ink); }
 .storyboard-card:hover:not(.is-on):not(.is-add) { border-color: var(--user-border-strong); }
 .storyboard-pic { display: block; width: 100%; overflow: hidden; border-radius: 12px; background: #1c1f27; }

@@ -196,8 +196,8 @@ export function StoryboardPage() {
                             {models.length ? models.map((model) => <option key={model} value={model}>{modelDisplayName(config, model).split("/").pop()?.replace(/\.json$/, "")}</option>) : <option value="">尚未配置视频模型</option>}
                         </select>
                     </label>
-                    <button type="button" className={piece.mode === "reference" ? "is-on" : undefined} disabled={busy} onClick={() => change(reviseStoryboardSettings(piece, { mode: "reference" }))}>参考图</button>
-                    <button type="button" className={piece.mode === "frames" ? "is-on" : undefined} disabled={busy} onClick={() => change(reviseStoryboardSettings(piece, { mode: "frames" }))}>首尾帧</button>
+                    <button type="button" className={piece.mode === "reference" ? "is-on" : undefined} disabled={busy} onClick={() => { if (piece.mode !== "reference") change(reviseStoryboardSettings(piece, { mode: "reference" })); }}>参考图</button>
+                    <button type="button" className={piece.mode === "frames" ? "is-on" : undefined} disabled={busy} onClick={() => { if (piece.mode !== "frames") change(reviseStoryboardSettings(piece, { mode: "frames" })); }}>首尾帧</button>
                     <button type="button" disabled={busy} onClick={() => change(reviseStoryboardSettings(piece, { aspect: piece.aspect === "16:9" ? "9:16" : "16:9" }))}>{piece.aspect}</button>
                     <button type="button" className={piece.audioMode === "generate" ? "is-on" : undefined} disabled={busy} onClick={() => change(reviseStoryboardSettings(piece, { audioMode: piece.audioMode === "generate" ? "source" : "generate" }))}>{piece.audioMode === "generate" ? "配音" : "原声"}</button>
                 </div>
@@ -231,14 +231,16 @@ export function StoryboardPage() {
                                 </div>
                                 <StoryboardRow count={card.shots.length}>
                                     {card.shots.map((item) => (
-                                        <button type="button" className={`storyboard-card${item.id === editor?.shotId ? " is-on" : ""}`} key={item.id} onClick={() => change(selectStoryboardShot(piece, scene.id, item.id))}>
+                                        <div className={`storyboard-card${item.id === editor?.shotId ? " is-on" : ""}`} key={item.id}>
                                             <span className="storyboard-pic" style={{ aspectRatio: piece.aspect.replace(":", " / ") }}>
                                                 {item.videoUrl ? <video src={item.videoUrl} controls playsInline /> : <Still id={item.id} />}
                                             </span>
-                                            <span className="storyboard-card-title"><span className="ord">{item.ord}</span><span className="nm">{item.title}</span></span>
-                                            <span className="storyboard-line">{item.picture}</span>
-                                            <span className="storyboard-meta"><span>{item.len}</span><span>{item.runLabel}</span></span>
-                                        </button>
+                                            <button type="button" className="storyboard-card-pick" onClick={() => change(selectStoryboardShot(piece, scene.id, item.id))}>
+                                                <span className="storyboard-card-title"><span className="ord">{item.ord}</span><span className="nm">{item.title}</span></span>
+                                                <span className="storyboard-line">{item.picture}</span>
+                                                <span className="storyboard-meta"><span>{item.len}</span><span>{item.runLabel}</span></span>
+                                            </button>
+                                        </div>
                                     ))}
                                     <button type="button" className="storyboard-card is-add" disabled={busy} onClick={() => change(addStoryboardShot(piece, scene.id))}>加一段</button>
                                 </StoryboardRow>
@@ -249,7 +251,7 @@ export function StoryboardPage() {
                                         <textarea className="storyboard-text" aria-label="对白" placeholder="这一镜的对白" rows={2} value={editor.dialogue} disabled={busy} onChange={(event) => change(reviseStoryboardShot(piece, editor.shotId, { dialogue: event.target.value }))} />
                                         <div className="storyboard-editor-row">
                                             <div className="storyboard-seg" role="group" aria-label="时长">
-                                                {durations.map((seconds) => <button type="button" key={seconds} className={editor.seconds === seconds ? "is-on" : undefined} disabled={busy} onClick={() => change(reviseStoryboardShot(piece, editor.shotId, { seconds }))}>{seconds} 秒</button>)}
+                                                {durations.map((seconds) => <button type="button" key={seconds} className={editor.seconds === seconds ? "is-on" : undefined} disabled={busy} onClick={() => { if (seconds !== editor.seconds) change(reviseStoryboardShot(piece, editor.shotId, { seconds })); }}>{seconds} 秒</button>)}
                                             </div>
                                             <label className="storyboard-join"><input type="checkbox" checked={editor.continuity} disabled={busy || !editor.continuityEnabled} onChange={(event) => change(reviseStoryboardShot(piece, editor.shotId, { continuity: event.target.checked }))} /><span>{editor.continuityLabel}</span></label>
                                             {piece.mode === "reference" ? <>

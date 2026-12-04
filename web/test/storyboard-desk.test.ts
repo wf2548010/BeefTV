@@ -273,6 +273,35 @@ describe("分镜导演台", () => {
         expect(JSON.parse(memory.get("beeftv.storyboard-desk.v2") || "{}").scenes[0].shots[0].prompt).toBe("旧画面");
     });
 
+    test("删除一段会清掉成片，并清掉后面还在接戏的镜头", () => {
+        const filmed = {
+            ...samplePiece(),
+            filmUrl: "https://example.com/film.mp4",
+            filmStorageKey: "video:film",
+            filmStatus: "ready" as const,
+        };
+        const withVideo = ["s1", "s2", "s3", "h1"].reduce((current, id) => patchStoryboardShot(current, id, {
+            status: "generated",
+            videoUrl: `https://example.com/${id}.mp4`,
+            videoStorageKey: `video:${id}`,
+            lastFrameUrl: `https://example.com/${id}-last.png`,
+        }), filmed);
+        const removed = removeStoryboardShot(withVideo, "s1");
+        expect(removed.filmUrl).toBeUndefined();
+        expect(removed.filmStorageKey).toBeUndefined();
+        expect(removed.filmStatus).toBe("idle");
+        expect(removed.scenes[0].shots.map((shot) => shot.videoUrl)).toEqual([undefined, undefined]);
+        expect(removed.scenes[0].shots[0].status).toBe("idle");
+        expect(removed.scenes[0].shots[0].videoStorageKey).toBeUndefined();
+        expect(removed.scenes[0].shots[0].lastFrameUrl).toBeUndefined();
+        expect(removed.scenes[1].shots[0].videoUrl).toBe("https://example.com/h1.mp4");
+        const opened = removeStoryboardShot(patchStoryboardShot(withVideo, "s3", { continuity: false }), "s1");
+        expect(opened.scenes[0].shots[0].videoUrl).toBeUndefined();
+        expect(opened.scenes[0].shots[1].id).toBe("s3");
+        expect(opened.scenes[0].shots[1].videoUrl).toBe("https://example.com/s3.mp4");
+        expect(opened.filmUrl).toBeUndefined();
+    });
+
     test("改画面会清掉这一镜、同场后续接戏镜和成片", () => {
         const filmed = {
             ...samplePiece(),

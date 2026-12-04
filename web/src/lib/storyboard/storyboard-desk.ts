@@ -32,6 +32,7 @@ export type StoryboardShot = {
     videoUrl?: string;
     videoStorageKey?: string;
     lastFrameUrl?: string;
+    lastFrameStorageKey?: string;
     status: "idle" | "running" | "generated" | "failed";
 };
 
@@ -147,6 +148,7 @@ function normalizeShot(raw: unknown, index: number): StoryboardShot {
         videoUrl: shotValue.videoUrl,
         videoStorageKey: shotValue.videoStorageKey,
         lastFrameUrl: shotValue.lastFrameUrl,
+        lastFrameStorageKey: shotValue.lastFrameStorageKey,
         status: shotValue.status === "generated" || shotValue.status === "running" || shotValue.status === "failed" ? shotValue.status : "idle",
     });
 }
@@ -273,7 +275,7 @@ function locate(piece: StoryboardPiece, shotId: string) {
 const SCRIPT_FIELDS = ["picture", "dialogue", "seconds", "continuity", "extras", "extra", "start", "end"] as const;
 
 function clearShot(shot: StoryboardShot): StoryboardShot {
-    return { ...shot, status: "idle", videoUrl: undefined, videoStorageKey: undefined, lastFrameUrl: undefined };
+    return { ...shot, status: "idle", videoUrl: undefined, videoStorageKey: undefined, lastFrameUrl: undefined, lastFrameStorageKey: undefined };
 }
 
 function clearFilm(piece: StoryboardPiece): StoryboardPiece {
@@ -410,10 +412,19 @@ export function removeStoryboardShot(piece: StoryboardPiece, shotId: string): St
     if (!found) return piece;
     const scenes = piece.scenes.flatMap((scene) => {
         if (scene.id !== found.scene.id) return [scene];
-        const shots = scene.shots.filter((item) => item.id !== shotId).map((item, index) => ({ ...item, continuity: index > 0 && item.continuity }));
+        let clearing = false;
+        const shots = scene.shots.flatMap((item) => {
+            if (item.id === shotId) {
+                clearing = true;
+                return [];
+            }
+            if (clearing && item.continuity) return [clearShot(item)];
+            clearing = false;
+            return [item];
+        }).map((item, index) => ({ ...item, continuity: index > 0 && item.continuity }));
         return shots.length ? [{ ...scene, shots }] : [];
     });
-    const next = { ...piece, scenes };
+    const next = clearFilm({ ...piece, scenes });
     if (!scenes.length) return { ...next, selected: { sceneId: "", shotId: "" } };
     if (piece.selected.shotId !== shotId && scenes.some((scene) => scene.id === piece.selected.sceneId && scene.shots.some((item) => item.id === piece.selected.shotId))) return next;
     const scene = scenes.find((item) => item.id === found.scene.id) || scenes[0];
@@ -452,7 +463,9 @@ export function planStoryboardJobs(piece: StoryboardPiece): StoryboardJob[] {
         scene.shots.forEach((item, index) => {
             if (!item.picture.trim() || item.status === "generated") return;
             const previous = index > 0 && item.continuity ? scene.shots[index - 1] : undefined;
-            const previousFrame = previous?.lastFrameUrl ? { id: `${previous.id}-last`, name: previous.title, url: previous.lastFrameUrl } : undefined;
+            const previousFrame = previous && (previous.lastFrameUrl || previous.lastFrameStorageKey)
+                ? { id: `${previous.id}-last`, name: previous.title, ...(previous.lastFrameUrl ? { url: previous.lastFrameUrl } : {}), ...(previous.lastFrameStorageKey ? { storageKey: previous.lastFrameStorageKey } : {}) }
+                : undefined;
             const spokenShot = Boolean(item.dialogue.trim());
             const audioMode: StoryboardJob["audioMode"] = piece.mode === "reference" && !spokenShot ? "mute" : piece.audioMode;
             const voices = audioMode === "mute" ? [] : piece.cast.flatMap((person) => mediaReady(person.voice) && item.dialogue.includes(person.name) ? [person.voice!] : []).slice(0, STORYBOARD_REFERENCE_CAP);
