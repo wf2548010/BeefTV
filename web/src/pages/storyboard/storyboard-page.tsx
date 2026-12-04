@@ -122,7 +122,11 @@ export function StoryboardPage() {
     const [piece, setPiece] = useState<StoryboardPiece>(() => loadStoryboardPiece(storage()));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const pieceRef = useRef(piece);
+    const busyRef = useRef(busy);
     const abortRef = useRef<AbortController | null>(null);
+    pieceRef.current = piece;
+    busyRef.current = busy;
     useEffect(() => {
         try { saveStoryboardPiece(piece, storage()); } catch { /* 参考图过大时保留当前编辑，不让存储配额打断页面。 */ }
     }, [piece]);
@@ -136,8 +140,14 @@ export function StoryboardPage() {
     const canGenerate = summary.runCount > 0 || (piece.filmStatus !== "ready" && piece.scenes.some((scene) => scene.shots.some((shot) => shot.picture.trim() && shot.status === "generated")));
 
     function change(next: StoryboardPiece) {
-        if (busy) return;
+        if (busyRef.current) return;
         setPiece(next);
+    }
+    function acceptFile(build: (current: StoryboardPiece) => StoryboardPiece | null) {
+        if (busyRef.current) return;
+        const next = build(pieceRef.current);
+        if (!next) return;
+        change(next);
     }
     function jump(sceneId: string) {
         const scene = piece.scenes.find((item) => item.id === sceneId);
@@ -170,11 +180,11 @@ export function StoryboardPage() {
                 <div className="storyboard-cast" aria-label="全片人物">
                     {piece.cast.map((person, index) => (
                         <div className="storyboard-who" key={person.id}>
-                            <button type="button" aria-label={`为${person.name || "人物"}选择参考图`} disabled={busy} onClick={() => pickMedia("image/*", (picture) => change(reviseStoryboardSettings(piece, { cast: piece.cast.map((item) => item.id === person.id ? { ...item, picture } : item) })))}>
+                            <button type="button" aria-label={`为${person.name || "人物"}选择参考图`} disabled={busy} onClick={() => pickMedia("image/*", (picture) => acceptFile((current) => reviseStoryboardSettings(current, { cast: current.cast.map((item) => item.id === person.id ? { ...item, picture } : item) })))}>
                                 <i className={`storyboard-portrait${index % 2 ? " is-alt" : ""}`} style={person.picture?.url ? { backgroundImage: `url(${JSON.stringify(person.picture.url)})` } : undefined} />
                             </button>
                             <input aria-label="人物名" value={person.name} disabled={busy} onChange={(event) => change({ ...piece, cast: piece.cast.map((item) => item.id === person.id ? { ...item, name: event.target.value } : item) })} />
-                            <button type="button" disabled={busy} onClick={() => pickMedia("audio/*", (voice) => change(reviseStoryboardSettings(piece, { cast: piece.cast.map((item) => item.id === person.id ? { ...item, voice } : item) })))}>{person.voice ? "已选音色" : "音色未选"}</button>
+                            <button type="button" disabled={busy} onClick={() => pickMedia("audio/*", (voice) => acceptFile((current) => reviseStoryboardSettings(current, { cast: current.cast.map((item) => item.id === person.id ? { ...item, voice } : item) })))}>{person.voice ? "已选音色" : "音色未选"}</button>
                         </div>
                     ))}
                     <button type="button" className="storyboard-who" disabled={busy} onClick={() => change(addStoryboardCast(piece, "新人物"))}><i className="storyboard-portrait is-add" /><span>添加人物</span><small>全片共用</small></button>
@@ -244,15 +254,15 @@ export function StoryboardPage() {
                                             <label className="storyboard-join"><input type="checkbox" checked={editor.continuity} disabled={busy || !editor.continuityEnabled} onChange={(event) => change(reviseStoryboardShot(piece, editor.shotId, { continuity: event.target.checked }))} /><span>{editor.continuityLabel}</span></label>
                                             {piece.mode === "reference" ? <>
                                                 {(scene.shots.find((item) => item.id === editor.shotId)?.extras || []).map((extra, index, extras) => <button type="button" className="storyboard-well" key={`${extra.id}-${index}`} disabled={busy} onClick={() => change(reviseStoryboardShot(piece, editor.shotId, { extras: extras.filter((_, extraIndex) => extraIndex !== index) }))}>{extra.name || "参考图"} ×</button>)}
-                                                <button type="button" className="storyboard-well" disabled={busy || storyboardExtraRoom(piece, editor.shotId) <= 0} onClick={() => pickMedia("image/*", (extra) => {
-                                                    if (storyboardExtraRoom(piece, editor.shotId) <= 0) return;
-                                                    const extras = scene.shots.find((item) => item.id === editor.shotId)?.extras || [];
-                                                    change(reviseStoryboardShot(piece, editor.shotId, { extras: [...extras, extra] }));
-                                                })}>加参考图</button>
+                                                <button type="button" className="storyboard-well" disabled={busy || storyboardExtraRoom(piece, editor.shotId) <= 0} onClick={() => pickMedia("image/*", (extra) => acceptFile((current) => {
+                                                    if (storyboardExtraRoom(current, editor.shotId) <= 0) return null;
+                                                    const extras = current.scenes.flatMap((item) => item.shots).find((item) => item.id === editor.shotId)?.extras || [];
+                                                    return reviseStoryboardShot(current, editor.shotId, { extras: [...extras, extra] });
+                                                }))}>加参考图</button>
                                             </> : null}
                                             {piece.mode === "frames" ? <>
-                                                <button type="button" className="storyboard-well" disabled={busy} onClick={() => pickMedia("image/*", (start) => change(reviseStoryboardShot(piece, editor.shotId, { start })))}>{scene.shots.find((item) => item.id === editor.shotId)?.start ? "已选首帧" : "首帧"}</button>
-                                                <button type="button" className="storyboard-well" disabled={busy} onClick={() => pickMedia("image/*", (end) => change(reviseStoryboardShot(piece, editor.shotId, { end })))}>{scene.shots.find((item) => item.id === editor.shotId)?.end ? "已选尾帧" : "尾帧"}</button>
+                                                <button type="button" className="storyboard-well" disabled={busy} onClick={() => pickMedia("image/*", (start) => acceptFile((current) => reviseStoryboardShot(current, editor.shotId, { start })))}>{scene.shots.find((item) => item.id === editor.shotId)?.start ? "已选首帧" : "首帧"}</button>
+                                                <button type="button" className="storyboard-well" disabled={busy} onClick={() => pickMedia("image/*", (end) => acceptFile((current) => reviseStoryboardShot(current, editor.shotId, { end })))}>{scene.shots.find((item) => item.id === editor.shotId)?.end ? "已选尾帧" : "尾帧"}</button>
                                             </> : null}
                                             <button type="button" className="storyboard-delete" disabled={busy} onClick={() => change(removeStoryboardShot(piece, editor.shotId))}>删除这段</button>
                                         </div>
