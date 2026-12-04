@@ -72,6 +72,10 @@ button.storyboard-who { display: flex; flex-direction: column; align-items: flex
 .storyboard-settings button.is-on { color: var(--user-ink); }
 .storyboard-go { height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--user-action-bg); color: var(--user-action-foreground); font-size: 14px; white-space: nowrap; }
 .storyboard-go:disabled { background: var(--user-surface-muted); color: var(--user-ink-muted); }
+.storyboard-page input:disabled,
+.storyboard-page textarea:disabled,
+.storyboard-page select:disabled,
+.storyboard-page button:disabled:not(.storyboard-go) { color: var(--user-ink-muted); }
 .storyboard-error { margin: 10px 0 0; color: var(--user-ink); font-size: 13px; line-height: 20px; }
 .storyboard-layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 28px; margin-top: 28px; align-items: start; }
 .storyboard-index { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
