@@ -37,6 +37,7 @@ assets/prototypes/.*.drawio.bkp
 .vscode/
 camera_language_guide.md
 .superdesign
+.superpowers/
 .playwright-cli/
 # Local Playwright / browser verification artifacts.
 /output/

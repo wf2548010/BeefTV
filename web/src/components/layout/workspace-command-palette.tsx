@@ -1,4 +1,4 @@
-import { Activity, Command, Home, Search, X } from "lucide-react";
+import { Activity, Command, Film, Home, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router";
 
@@ -44,6 +44,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
         }));
         return [
             { id: "home", title: "首页", icon: Home, to: "/" },
+            { id: "storyboard", title: "分镜导演台", keywords: ["导演", "分镜", "storyboard"], icon: Film, to: "/storyboard" },
             toolEntry("projects", "/project"),
             toolEntry("canvas", "/canvas"),
             toolEntry("assets", "/assets"),

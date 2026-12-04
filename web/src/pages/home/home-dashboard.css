@@ -27,7 +27,7 @@ body:has(.ant-modal-wrap:not([style*="display: none"])) .beeftv-home-dot-flow { 
 .beeftv-home-create:hover .beeftv-home-create-icon { transform: translateY(-3px); box-shadow: 0 18px 38px rgba(0,0,0,.34); }
 .beeftv-home-create:active .beeftv-home-create-icon { transform: scale(.97); }
 .beeftv-home-create:focus-visible { outline: 2px solid var(--user-ink); outline-offset: 8px; border-radius: 18px; }
-.beeftv-capabilities { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; margin:24px 0 0; padding:8px 0; }
+.beeftv-capabilities { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px; margin:24px 0 0; padding:8px 0; }
 .beeftv-capability { display:flex; min-width:0; flex-direction:column; align-items:center; gap:8px; color:var(--user-ink); text-align:center; text-decoration:none; }
 .beeftv-capability-icon { position:relative; display:grid; width:98px; height:56px; margin:0; place-items:center; border:0; border-radius:16px; background:var(--user-surface-muted); box-shadow:0 0 0 1px var(--user-surface-muted); transition:transform .18s ease,background .18s ease,box-shadow .18s ease; }
 .beeftv-capability-icon svg { width:24px; height:24px; stroke-width:1.7; }
@@ -60,6 +60,7 @@ body:has(.ant-modal-wrap:not([style*="display: none"])) .beeftv-home-dot-flow { 
 @keyframes beeftv-dot-ripple { 0% { opacity:0; transform:scale(.18); } 30% { opacity:.32; } 100% { opacity:.18; transform:scale(1); } }
 @keyframes beeftv-shimmer { to { background-position: -200% 0; } }
 @media (max-width: 1500px) { .beeftv-home{padding:64px 40px 60px}.beeftv-capabilities{gap:8px;margin-inline:0} }
+@media (max-width: 1280px) { .beeftv-capabilities{grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:16px} }
 @media (max-width: 1100px) { .beeftv-recent-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width: 900px) { .beeftv-home{padding:20px}.beeftv-home-hero{min-height:230px}.beeftv-capabilities{grid-template-columns:repeat(3,minmax(0,1fr));margin-block:34px 44px}.beeftv-home-create-icon{width:130px;height:78px}.beeftv-home-create-title{font-size:22px}.beeftv-recent-grid{grid-template-columns:1fr} }
 @media (prefers-reduced-motion:reduce){.beeftv-home *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.beeftv-home-dot-flow{opacity:.24;transform:none}.beeftv-home :is(a,button):hover{transform:none!important}}
