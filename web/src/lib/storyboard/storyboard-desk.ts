@@ -216,11 +216,13 @@ function walkShots(piece: StoryboardPiece) {
             const len = `${formatStoryboardClock(cursor)} · ${item.seconds} 秒`;
             cursor += item.seconds;
             shotCount += 1;
-            if (item.run) {
+            const label = !item.picture.trim() ? "缺少画面" : item.status === "running" ? "生成中" : item.status === "failed" ? "失败" : item.status === "generated" ? "完成" : "待生成";
+            const pending = Boolean(item.picture.trim()) && item.status !== "generated";
+            if (pending) {
                 queued += 1;
                 runCount += 1;
             }
-            return { ...item, ord: String(shotIndex + 1).padStart(2, "0"), len, runLabel: item.run ? "生成" : "不生成" };
+            return { ...item, ord: String(shotIndex + 1).padStart(2, "0"), len, runLabel: label };
         });
         const previous = piece.scenes[sceneIndex - 1];
         const previousShot = previous?.shots.at(-1);
@@ -357,17 +359,28 @@ export function removeStoryboardShot(piece: StoryboardPiece, shotId: string): St
     return selectStoryboardShot(next, scene.id, scene.shots[shotIndex].id);
 }
 
-function dialogue(prompt: string) {
-    return prompt.includes("「") && prompt.includes("」");
-}
-
 function storyboardSize(piece: StoryboardPiece) {
     const size = SIZES[piece.aspect];
     return { ...size, size: `${size.width}x${size.height}` };
 }
 
+function shotWillRun(item: StoryboardShot) {
+    return Boolean(item.picture.trim()) && item.status !== "generated";
+}
+
+export function storyboardExtraRoom(piece: StoryboardPiece, shotId: string) {
+    const found = locate(piece, shotId);
+    if (!found) return 0;
+    const castCount = piece.cast.filter((person) => mediaReady(person.picture)).length;
+    const reserve = found.index > 0 && found.shot.continuity ? 1 : 0;
+    const extras = (found.shot.extras || []).filter(mediaReady).length;
+    return Math.max(0, STORYBOARD_REFERENCE_CAP - castCount - reserve - extras);
+}
+
 export function planStoryboardJobs(piece: StoryboardPiece): StoryboardJob[] {
-    const spoken = piece.scenes.some((scene) => scene.shots.some((item) => item.run && dialogue(item.picture)));
+    const shots = piece.scenes.flatMap((scene) => scene.shots);
+    if (!shots.some((item) => item.picture.trim())) throw new Error("请先写画面。");
+    const spoken = shots.some((item) => shotWillRun(item) && item.dialogue.trim());
     if (piece.mode === "reference" && piece.audioMode === "source" && spoken && !piece.cast.some((person) => mediaReady(person.voice))) {
         throw new Error("请先给人物挂上音色。");
     }
@@ -375,12 +388,12 @@ export function planStoryboardJobs(piece: StoryboardPiece): StoryboardJob[] {
     const jobs: StoryboardJob[] = [];
     piece.scenes.forEach((scene) => {
         scene.shots.forEach((item, index) => {
-            if (!item.run) return;
+            if (!item.picture.trim() || item.status === "generated") return;
             const previous = index > 0 && item.continuity ? scene.shots[index - 1] : undefined;
             const previousFrame = previous?.lastFrameUrl ? { id: `${previous.id}-last`, name: previous.title, url: previous.lastFrameUrl } : undefined;
-            const spokenShot = dialogue(item.picture);
+            const spokenShot = Boolean(item.dialogue.trim());
             const audioMode: StoryboardJob["audioMode"] = piece.mode === "reference" && !spokenShot ? "mute" : piece.audioMode;
-            const voices = audioMode === "mute" ? [] : piece.cast.flatMap((person) => mediaReady(person.voice) && item.picture.includes(person.name) ? [person.voice!] : []).slice(0, STORYBOARD_REFERENCE_CAP);
+            const voices = audioMode === "mute" ? [] : piece.cast.flatMap((person) => mediaReady(person.voice) && item.dialogue.includes(person.name) ? [person.voice!] : []).slice(0, STORYBOARD_REFERENCE_CAP);
             if (piece.mode === "frames") {
                 const firstFrame = mediaReady(item.start) ? item.start : previousFrame;
                 jobs.push({
@@ -403,7 +416,7 @@ export function planStoryboardJobs(piece: StoryboardPiece): StoryboardJob[] {
             const keptExtras = (item.extras || []).filter(mediaReady).slice(0, STORYBOARD_REFERENCE_CAP - (previousFrame ? 1 : 0));
             const castPictures = piece.cast.flatMap((person) => mediaReady(person.picture) ? [person.picture!] : []).slice(0, Math.max(0, STORYBOARD_REFERENCE_CAP - keptExtras.length - (previousFrame ? 1 : 0)));
             const images = [...castPictures, ...keptExtras, ...(previousFrame ? [previousFrame] : [])];
-            const prompt = [piece.commonPrompt.trim(), item.picture.trim()].filter(Boolean).join("\n");
+            const prompt = [piece.commonPrompt.trim(), item.picture.trim(), item.dialogue.trim()].filter(Boolean).join("\n");
             jobs.push({
                 sceneId: scene.id,
                 shotId: item.id,
@@ -419,7 +432,6 @@ export function planStoryboardJobs(piece: StoryboardPiece): StoryboardJob[] {
             });
         });
     });
-    if (!jobs.length) throw new Error("请至少勾选一段再生成。");
     return jobs;
 }
 

@@ -13,6 +13,7 @@ import {
     saveStoryboardPiece,
     selectStoryboardShot,
     storyboardEditor,
+    storyboardExtraRoom,
     storyboardSceneCards,
     storyboardSummary,
     STORYBOARD_REFERENCE_CAP,
@@ -95,14 +96,14 @@ describe("分镜导演台", () => {
         const piece = samplePiece();
         const summary = storyboardSummary(piece);
         expect(summary.label).toBe("00:00 – 00:37 · 3 场 · 7 段");
-        expect(summary.runCount).toBe(6);
+        expect(summary.runCount).toBe(7);
         const cards = storyboardSceneCards(piece);
         expect(cards.map((scene) => scene.time)).toEqual(["00:00 – 00:15", "00:15 – 00:27", "00:27 – 00:37"]);
         expect(cards[0].handoff).toBe("");
         expect(cards[1].handoff).toBe("上一场停在「伞沿特写」");
         expect(cards[2].handoff).toBe("上一场停在「对坐」");
-        expect(cards[0].queued).toBe(2);
-        expect(cards[0].shots[2].runLabel).toBe("不生成");
+        expect(cards[0].queued).toBe(3);
+        expect(cards[0].shots[2].runLabel).toBe("待生成");
         expect(cards[0].shots[1].len).toBe("00:05 · 5 秒");
     });
 
@@ -144,7 +145,7 @@ describe("分镜导演台", () => {
         expect(storyboardSceneCards(only).map((scene) => scene.place)).toEqual(["雨夜街道", "巷口"]);
     });
 
-    test("参考图模式只生成勾选段，每段参考图不超过上限，接戏帧优先保留", () => {
+    test("参考图模式规划有画面的段，每段参考图不超过上限，接戏帧优先保留", () => {
         let piece = samplePiece();
         piece = addStoryboardCast(piece, "路人甲");
         piece = addStoryboardCast(piece, "路人乙");
@@ -159,7 +160,7 @@ describe("分镜导演台", () => {
         };
         piece = patchStoryboardShot(piece, "s1", { lastFrameUrl: "https://example.com/prev.png" });
         const jobs = planStoryboardJobs(piece);
-        expect(jobs.map((job) => job.shotId)).toEqual(["s1", "s2", "h1", "h2", "a1", "a2"]);
+        expect(jobs.map((job) => job.shotId)).toEqual(["s1", "s2", "s3", "h1", "h2", "a1", "a2"]);
         const joined = jobs.find((job) => job.shotId === "s2");
         expect(joined?.images.length).toBeLessThanOrEqual(STORYBOARD_REFERENCE_CAP);
         expect(joined?.images.at(-1)?.url).toBe("https://example.com/prev.png");
@@ -184,23 +185,46 @@ describe("分镜导演台", () => {
         expect(job?.size).toBe("960x544");
     });
 
-    test("对白才带人物音色，原声模式缺少音色时不能生成", () => {
-        const spoken = patchStoryboardShot(samplePiece(), "s2", { picture: "林夏说：「你来了。」" });
+    test("对白才带人物音色，画面里的人名不挂音色", () => {
+        const spoken = patchStoryboardShot(samplePiece(), "s2", { dialogue: "林夏：「你来了。」", picture: "她停在路灯下。" });
         const withVoice = {
             ...spoken,
             cast: spoken.cast.map((person) => person.name === "林夏" ? { ...person, voice: { id: "voice", name: "林夏", url: "https://example.com/lin.wav" } } : person),
         };
         const job = planStoryboardJobs(withVoice).find((item) => item.shotId === "s2");
-        expect(job?.audioMode).toBe("generate");
         expect(job?.voices.map((voice) => voice.name)).toEqual(["林夏"]);
-        expect(planStoryboardJobs(samplePiece())[0].audioMode).toBe("mute");
+        expect(job?.prompt).toContain("她停在路灯下。");
+        expect(job?.prompt).toContain("林夏：「你来了。」");
+        const namedOnlyInPicture = patchStoryboardShot(withVoice, "s1", { picture: "林夏撑伞。", dialogue: "" });
+        expect(planStoryboardJobs(namedOnlyInPicture).find((item) => item.shotId === "s1")?.voices).toEqual([]);
         expect(() => planStoryboardJobs({ ...withVoice, audioMode: "source", cast: spoken.cast })).toThrow("请先给人物挂上音色。");
     });
 
-    test("没有勾选时不能生成，坏数据退回默认成片", () => {
+    test("没有画面的镜不生成，勾选与否不影响", () => {
+        const piece = patchStoryboardShot(samplePiece(), "s3", { picture: "", run: true });
+        expect(planStoryboardJobs(piece).some((job) => job.shotId === "s3")).toBe(false);
+        expect(storyboardSceneCards(piece)[0].shots[2].runLabel).toBe("缺少画面");
+        const silent = piece.scenes.reduce((current, scene) => scene.shots.reduce((next, shot) => patchStoryboardShot(next, shot.id, { run: false }), current), piece);
+        expect(planStoryboardJobs(silent).map((job) => job.shotId)).toEqual(["s1", "s2", "h1", "h2", "a1", "a2"]);
+        const emptied = silent.scenes.reduce((current, scene) => scene.shots.reduce((next, shot) => patchStoryboardShot(next, shot.id, { picture: "" }), current), silent);
+        expect(() => planStoryboardJobs(emptied)).toThrow("请先写画面。");
+        const finished = samplePiece().scenes.reduce((current, scene) => scene.shots.reduce((next, shot) => patchStoryboardShot(next, shot.id, { status: "generated", videoUrl: "https://example.com/ready.mp4" }), current), samplePiece());
+        expect(planStoryboardJobs(finished)).toEqual([]);
+    });
+
+    test("已经完成的镜不会再次进入任务", () => {
+        const done = patchStoryboardShot(samplePiece(), "s1", { status: "generated", videoUrl: "https://example.com/s1.mp4" });
+        expect(planStoryboardJobs(done).some((job) => job.shotId === "s1")).toBe(false);
+    });
+
+    test("接戏时参考图要给尾帧留一格", () => {
         const piece = samplePiece();
-        const cleared = piece.scenes.reduce((current, scene) => scene.shots.reduce((next, shot) => patchStoryboardShot(next, shot.id, { run: false }), current), piece);
-        expect(() => planStoryboardJobs(cleared)).toThrow("请至少勾选一段再生成。");
+        expect(storyboardExtraRoom(piece, "s1")).toBe(9);
+        const joined = patchStoryboardShot(piece, "s2", { continuity: true });
+        expect(storyboardExtraRoom(joined, "s2")).toBe(8);
+    });
+
+    test("坏数据退回空作品", () => {
         expect(readStoryboardPiece(null).title).toBe("");
         expect(readStoryboardPiece(null).scenes).toEqual([]);
         expect(readStoryboardPiece({ title: "  旧稿  ", mode: "nope", aspect: "9:16" }).title).toBe("旧稿");
