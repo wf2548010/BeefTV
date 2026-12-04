@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { storyboardFilmProject } from "@/lib/storyboard/storyboard-film";
 import { storyboardTaskDraft } from "@/lib/storyboard/storyboard-run";
 import {
     addStoryboardCast,
@@ -303,4 +304,19 @@ describe("分镜导演台", () => {
         expect(storyboardFilmNote(patchStoryboardShot(filmed, "s2", { status: "failed" }))).toBe("停在「路灯下回头」");
         expect(storyboardFilmNote({ ...filmed, filmUrl: undefined, filmStatus: "failed" })).toBe("拼接失败");
     });
+});
+
+test("成片时间线按剧本顺序首尾相接，未完成时不产生", () => {
+    expect(storyboardFilmProject(samplePiece())).toBeUndefined();
+    const ready = samplePiece().scenes.reduce((current, scene) => scene.shots.reduce((next, shot) => patchStoryboardShot(next, shot.id, {
+        status: "generated",
+        videoUrl: `https://example.com/${shot.id}.mp4`,
+        videoStorageKey: `video:${shot.id}`,
+    }), current), samplePiece());
+    const film = storyboardFilmProject(ready);
+    expect(film?.timeline.clips.map((clip) => clip.nodeId)).toEqual(["s1", "s2", "s3", "h1", "h2", "a1", "a2"]);
+    expect(film?.timeline.clips.map((clip) => clip.startMs)).toEqual([0, 5000, 10000, 15000, 20000, 27000, 32000]);
+    expect(film?.timeline.durationMs).toBe(37000);
+    expect(film?.timeline.output).toEqual({ width: 960, height: 544, burnSubtitles: false });
+    expect(film?.sources.map((source) => source.storageKey)).toEqual(["video:s1", "video:s2", "video:s3", "video:h1", "video:h2", "video:a1", "video:a2"]);
 });
