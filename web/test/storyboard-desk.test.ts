@@ -10,10 +10,13 @@ import {
     planStoryboardJobs,
     readStoryboardPiece,
     removeStoryboardShot,
+    reviseStoryboardSettings,
+    reviseStoryboardShot,
     saveStoryboardPiece,
     selectStoryboardShot,
     storyboardEditor,
     storyboardExtraRoom,
+    storyboardFilmNote,
     storyboardSceneCards,
     storyboardSummary,
     STORYBOARD_REFERENCE_CAP,
@@ -267,5 +270,37 @@ describe("分镜导演台", () => {
         expect(loadStoryboardPiece(storage).scenes[0].shots[0].picture).toBe("旧画面");
         expect(memory.has("beeftv.storyboard-desk.v3")).toBe(true);
         expect(JSON.parse(memory.get("beeftv.storyboard-desk.v2") || "{}").scenes[0].shots[0].prompt).toBe("旧画面");
+    });
+
+    test("改画面会清掉这一镜、同场后续接戏镜和成片", () => {
+        const filmed = {
+            ...samplePiece(),
+            filmUrl: "https://example.com/film.mp4",
+            filmStatus: "ready" as const,
+        };
+        const withVideo = ["s1", "s2", "s3"].reduce((current, id) => patchStoryboardShot(current, id, {
+            status: "generated",
+            videoUrl: `https://example.com/${id}.mp4`,
+            lastFrameUrl: `https://example.com/${id}-last.png`,
+        }), filmed);
+        const revised = reviseStoryboardShot(withVideo, "s2", { picture: "她加快脚步。" });
+        expect(revised.scenes[0].shots[0].videoUrl).toBe("https://example.com/s1.mp4");
+        expect(revised.scenes[0].shots[1].videoUrl).toBeUndefined();
+        expect(revised.scenes[0].shots[1].status).toBe("idle");
+        expect(revised.scenes[0].shots[2].videoUrl).toBeUndefined();
+        expect(revised.filmUrl).toBeUndefined();
+        const renamed = reviseStoryboardShot(withVideo, "s2", { title: "回头" });
+        expect(renamed.scenes[0].shots[1].videoUrl).toBe("https://example.com/s2.mp4");
+        expect(renamed.filmUrl).toBe("https://example.com/film.mp4");
+        const reopened = reviseStoryboardShot(patchStoryboardShot(withVideo, "s3", { continuity: false }), "s1", { picture: "换一个起幅。" });
+        expect(reopened.scenes[0].shots[2].videoUrl).toBe("https://example.com/s3.mp4");
+    });
+
+    test("改模型会清掉全部镜头和成片，改片名不会", () => {
+        const filmed = patchStoryboardShot({ ...samplePiece(), filmUrl: "https://example.com/film.mp4", filmStatus: "ready" }, "s1", { status: "generated", videoUrl: "https://example.com/s1.mp4" });
+        expect(reviseStoryboardSettings(filmed, { model: "channel::other" }).scenes[0].shots[0].videoUrl).toBeUndefined();
+        expect({ ...filmed, title: "新名字" }.scenes[0].shots[0].videoUrl).toBe("https://example.com/s1.mp4");
+        expect(storyboardFilmNote(patchStoryboardShot(filmed, "s2", { status: "failed" }))).toBe("停在「路灯下回头」");
+        expect(storyboardFilmNote({ ...filmed, filmUrl: undefined, filmStatus: "failed" })).toBe("拼接失败");
     });
 });

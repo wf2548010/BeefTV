@@ -52,6 +52,9 @@ export type StoryboardPiece = {
     cast: StoryboardCast[];
     scenes: StoryboardScene[];
     selected: { sceneId: string; shotId: string };
+    filmUrl?: string;
+    filmStorageKey?: string;
+    filmStatus?: "idle" | "ready" | "failed";
 };
 
 export type StoryboardJob = {
@@ -197,6 +200,9 @@ export function readStoryboardPiece(raw: unknown): StoryboardPiece {
         }) : [],
         scenes,
         selected: selectedScene && selectedShot ? { sceneId: selectedScene.id, shotId: selectedShot.id } : { sceneId: "", shotId: "" },
+        ...(typeof value.filmUrl === "string" ? { filmUrl: value.filmUrl } : {}),
+        ...(typeof value.filmStorageKey === "string" ? { filmStorageKey: value.filmStorageKey } : {}),
+        ...(value.filmStatus === "idle" || value.filmStatus === "ready" || value.filmStatus === "failed" ? { filmStatus: value.filmStatus } : {}),
     };
 }
 
@@ -262,6 +268,62 @@ function locate(piece: StoryboardPiece, shotId: string) {
         if (index >= 0) return { scene, index, shot: scene.shots[index] };
     }
     return undefined;
+}
+
+const SCRIPT_FIELDS = ["picture", "dialogue", "seconds", "continuity", "extras", "extra", "start", "end"] as const;
+
+function clearShot(shot: StoryboardShot): StoryboardShot {
+    return { ...shot, status: "idle", videoUrl: undefined, videoStorageKey: undefined, lastFrameUrl: undefined };
+}
+
+function clearFilm(piece: StoryboardPiece): StoryboardPiece {
+    return { ...piece, filmUrl: undefined, filmStorageKey: undefined, filmStatus: "idle" };
+}
+
+export function reviseStoryboardShot(piece: StoryboardPiece, shotId: string, partial: Partial<StoryboardShot>): StoryboardPiece {
+    const affectsFilm = SCRIPT_FIELDS.some((field) => field in partial);
+    if (!affectsFilm) return patchStoryboardShot(piece, shotId, partial);
+    const found = locate(piece, shotId);
+    if (!found) return piece;
+    const patched = patchStoryboardShot(clearFilm(piece), shotId, partial);
+    return {
+        ...patched,
+        scenes: patched.scenes.map((scene) => {
+            if (scene.id !== found.scene.id) return scene;
+            let clearing = false;
+            return {
+                ...scene,
+                shots: scene.shots.map((shot, index) => {
+                    if (index < found.index) return shot;
+                    if (index === found.index) {
+                        clearing = true;
+                        return clearShot(shot);
+                    }
+                    if (!clearing || !shot.continuity) {
+                        clearing = false;
+                        return shot;
+                    }
+                    return clearShot(shot);
+                }),
+            };
+        }),
+    };
+}
+
+export function reviseStoryboardSettings(piece: StoryboardPiece, partial: Partial<Pick<StoryboardPiece, "model" | "mode" | "aspect" | "audioMode" | "commonPrompt" | "cast">>): StoryboardPiece {
+    const next = clearFilm({ ...piece, ...partial });
+    return {
+        ...next,
+        scenes: next.scenes.map((scene) => ({ ...scene, shots: scene.shots.map(clearShot) })),
+    };
+}
+
+export function storyboardFilmNote(piece: StoryboardPiece): string {
+    if (piece.filmStatus === "failed") return "拼接失败";
+    const failed = piece.scenes.flatMap((scene) => scene.shots).find((shot) => shot.status === "failed");
+    if (failed) return `停在「${failed.title}」`;
+    if (piece.filmUrl) return "成片";
+    return "成片会在每一镜完成后出现在这里";
 }
 
 export function patchStoryboardShot(piece: StoryboardPiece, shotId: string, partial: Partial<StoryboardShot>): StoryboardPiece {
