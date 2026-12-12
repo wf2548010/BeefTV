@@ -65,6 +65,11 @@ test("listModels reads GET /v1/models and maps id, display name, and capability"
     {
       id: "minimax-h3-ref2va-int4.safetensors",
       displayName: "minimax-h3-ref2va-int4",
+      capability: "image",
+    },
+    {
+      id: "minimax-h3-ref2va-int4.safetensors",
+      displayName: "minimax-h3-ref2va-int4",
       capability: "video",
     },
     {
@@ -85,6 +90,44 @@ test("listModels omits Authorization when the key is empty", async () => {
   assert.equal(calls[0].url, "http://127.0.0.1:8765/v1/models");
   assert.equal(header(calls[0].init, "Authorization"), undefined);
   assert.equal(models[0].capability, "video");
+});
+
+test("listModels keeps INT quant checkpoints and drops FP8 / generic safetensors mismatches", async () => {
+  const models = await listModels({
+    fetchImpl: async () =>
+      jsonResponse({
+        object: "list",
+        data: [
+          {
+            id: "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+            format: "INT8",
+            capabilities: { image: true, video: true },
+          },
+          {
+            id: "minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+            format: "safetensors",
+            capabilities: { image: true, video: true },
+          },
+          {
+            id: "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
+            format: "FP8",
+            capabilities: { image: true, video: true },
+          },
+          {
+            id: "legacy-unnamed.safetensors",
+            capabilities: { video: true },
+          },
+        ],
+      }),
+  });
+  assert.deepEqual(
+    models.map((item) => ({ id: item.id, capability: item.capability })),
+    [
+      { id: "minimax_h3_fl2va_pruned_int8_convrot.safetensors", capability: "image" },
+      { id: "minimax_h3_fl2va_pruned_int8_convrot.safetensors", capability: "video" },
+      { id: "legacy-unnamed.safetensors", capability: "video" },
+    ],
+  );
 });
 
 test("listModels failure stays in Chinese and omits the address", async () => {

@@ -55,13 +55,29 @@ export async function fetchHealth(ctx) {
   }
 }
 
-function capabilityOf(item) {
+// BeefTV profiles are one capability each. Tela checkpoints often advertise
+// image+video together, so expand into one catalog row per BeefTV media type.
+// Audio is omitted: this provider only declares image and video.
+const MEDIA_CAPABILITIES = ["image", "video"];
+
+function capabilitiesOf(item) {
   const caps = item?.capabilities;
-  if (!caps || typeof caps !== "object") return undefined;
-  if (caps.video === true) return "video";
-  if (caps.image === true) return "image";
-  if (caps.audio === true) return "audio";
-  return undefined;
+  if (!caps || typeof caps !== "object") return [];
+  return MEDIA_CAPABILITIES.filter((name) => caps[name] === true);
+}
+
+// Tela serve expects integer DiT weights (I8). FP8 / generic "safetensors"
+// checkpoints surface as dtype mismatches at generate time, so keep them out
+// of the BeefTV catalog. Missing format stays allowed for older Tela builds.
+function isRuntimeCompatibleCheckpoint(item) {
+  const format = String(item?.format ?? "").trim().toUpperCase();
+  const id = String(item?.id ?? "").toLowerCase();
+  if (/fp8|f8_e4m3|float8/.test(id)) return false;
+  if (!format) return true;
+  if (/^(INT|I)\d+$/.test(format)) return true;
+  if (/FP8|F8|FLOAT8|E4M3/.test(format)) return false;
+  if (format === "SAFETENSORS") return false;
+  return true;
 }
 
 export async function listModels(ctx) {
@@ -72,14 +88,12 @@ export async function listModels(ctx) {
     if (!body || !Array.isArray(body.data)) throw new Error(MODELS_UNREADABLE);
     return body.data.flatMap((item) => {
       if (!item || typeof item.id !== "string" || !item.id.trim()) return [];
+      if (!isRuntimeCompatibleCheckpoint(item)) return [];
       const id = item.id.trim();
-      const model = {
-        id,
-        displayName: id.endsWith(".safetensors") ? id.slice(0, -".safetensors".length) : id,
-      };
-      const capability = capabilityOf(item);
-      if (capability) model.capability = capability;
-      return [model];
+      const displayName = id.endsWith(".safetensors") ? id.slice(0, -".safetensors".length) : id;
+      const capabilities = capabilitiesOf(item);
+      if (capabilities.length === 0) return [{ id, displayName }];
+      return capabilities.map((capability) => ({ id, displayName, capability }));
     });
   } catch (err) {
     if (err instanceof Error && err.message === MODELS_UNREADABLE) throw err;

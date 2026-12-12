@@ -148,10 +148,16 @@ function isBeefTVCatalogChannel(channel: ModelChannel) {
 }
 
 export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog: ChannelModelCatalogItem[]): ChannelModelProfile[] {
+    const existingByModelCap = new Map(
+        (channel.modelProfiles || []).map((profile) => [`${profile.model}\0${profile.capability || ""}`, profile]),
+    );
     const existingByModel = new Map((channel.modelProfiles || []).map((profile) => [profile.model, profile]));
     const next: ChannelModelProfile[] = [];
     for (const item of catalog) {
-        const existing = existingByModel.get(item.id);
+        const mappedCapabilityHint = item.modelType || "";
+        // Prefer same-capability row; fall back to the model so capability switches
+        // (e.g. ComfyUI workflow image → video) still inherit protocol and config.
+        const existing = existingByModelCap.get(`${item.id}\0${mappedCapabilityHint}`) || existingByModel.get(item.id);
         const managed = channel.id === "beeftv" || channel.credentialRef === "beeftv";
         const mapped = catalogModelMapping(item, { providerNameFallback: isBeefTVCatalogChannel(channel) });
         const catalogVideo = versionedVideoCapability(item.videoCapabilities, item.videoCapabilitiesVersion);
@@ -249,16 +255,19 @@ export function applyFetchedChannelModelCatalog(
     const unique = (models: string[]) => Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
     const profiles = mergeFetchedChannelModelProfiles(channel, result.catalog);
     if (channel.id === "beeftv") return { ...channel, models: unique(result.models), modelProfiles: profiles };
-    const existing = new Map((channel.modelProfiles || []).map((profile) => [profile.model, profile]));
+    const profileKey = (model: string, capability?: string) => `${model}\0${capability || ""}`;
+    const existingByCap = new Map((channel.modelProfiles || []).map((profile) => [profileKey(profile.model, profile.capability), profile]));
+    const existingByModel = new Map((channel.modelProfiles || []).map((profile) => [profile.model, profile]));
+    const catalogByModelCap = new Map(result.catalog.map((item) => [profileKey(item.id, item.modelType), item]));
     const catalogByModel = new Map(result.catalog.map((item) => [item.id, item]));
     // Refresh updates the catalog without silently enabling new models or removing manual ones.
     return {
         ...channel,
         models: channel.models.length ? channel.models : unique(result.models),
         modelProfiles: profiles.map((profile) => {
-            const previous = existing.get(profile.model);
+            const previous = existingByCap.get(profileKey(profile.model, profile.capability)) || existingByModel.get(profile.model);
             if (!previous) return profile;
-            const item = catalogByModel.get(profile.model);
+            const item = catalogByModelCap.get(profileKey(profile.model, profile.capability)) || catalogByModel.get(profile.model);
             const hasServerCapability =
                 Boolean(item && ((item.imageCapabilitiesVersion && sanitizeServerImageCapability(item.imageCapabilities)) || versionedVideoCapability(item.videoCapabilities, item.videoCapabilitiesVersion))) ||
                 Boolean(item && hasCatalogCapabilityConfig(item));

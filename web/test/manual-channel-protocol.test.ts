@@ -96,6 +96,24 @@ describe("manual channel protocol defaults", () => {
         expect(filterModelsByCapability(["goodput::minimax/h3", "goodput::minimax/m2"], "text", [channel])).toEqual(["goodput::minimax/m2"]);
     });
 
+    test("dual-capability checkpoints appear in both image and video pickers", () => {
+        const channel = createModelChannel({
+            id: "tela",
+            name: "Tela",
+            baseUrl: "http://127.0.0.1:8765",
+            interfaceType: "tela",
+            models: ["minimax-h3.safetensors"],
+            modelProfiles: [
+                { model: "minimax-h3.safetensors", capability: "image", protocol: "tela" },
+                { model: "minimax-h3.safetensors", capability: "video", protocol: "tela" },
+            ],
+        });
+        const options = ["tela::minimax-h3.safetensors"];
+        expect(filterModelsByCapability(options, "image", [channel])).toEqual(options);
+        expect(filterModelsByCapability(options, "video", [channel])).toEqual(options);
+        expect(filterModelsByCapability(options, "text", [channel])).toEqual([]);
+    });
+
     test("explicit capability is kept when protocol is missing", () => {
         const profiles = ensureModelProfilesWithUiDefaults(["custom-voice"], [{ model: "custom-voice", capability: "audio" }]);
         expect(profiles).toEqual([expect.objectContaining({ model: "custom-voice", capability: "audio", protocol: "openai-audio" })]);

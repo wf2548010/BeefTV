@@ -278,15 +278,20 @@ function channelLookup(channels: ModelChannel[]): ChannelLookup {
     return lookup;
 }
 
-export function channelModelProfile(channel: ModelChannel | undefined, model: string) {
+export function channelModelProfile(channel: ModelChannel | undefined, model: string, capability?: ModelCapability) {
     if (!channel?.modelProfiles?.length) return undefined;
+    const modelName = modelOptionName(model);
+    if (capability) {
+        const matched = channel.modelProfiles.find((profile) => profile.model === modelName && profile.capability === capability);
+        if (matched) return matched;
+    }
     let lookup = profileLookups.get(channel);
     if (!lookup) {
         lookup = new Map();
         for (const profile of channel.modelProfiles) if (!lookup.has(profile.model)) lookup.set(profile.model, profile);
         profileLookups.set(channel, lookup);
     }
-    return lookup.get(model);
+    return lookup.get(modelName);
 }
 
 export function filterModelsByCapability(models: string[], capability?: ModelCapability, channels?: ModelChannel[]) {
@@ -296,7 +301,19 @@ export function filterModelsByCapability(models: string[], capability?: ModelCap
         const decoded = decodeChannelModel(model);
         const channel = decoded ? lookup?.byId.get(decoded.channelId) : undefined;
         const modelName = decoded?.model || modelOptionName(model);
-        const costEntry = channelModelProfile(channel, modelName);
+        const profiles = (channel?.modelProfiles || []).filter((profile) => profile.model === modelName);
+        const entries = profiles.length ? profiles : [channelModelProfile(channel, modelName)].filter(Boolean);
+        // Same checkpoint may have one profile per capability (e.g. Tela image+video).
+        if (entries.length > 1) {
+            return entries.some((costEntry) => {
+                const protocolCapability = modelProtocolCapability(costEntry?.protocol);
+                if (protocolCapability) return protocolCapability === capability;
+                const configuredCapability = costEntry?.capability;
+                if (configuredCapability) return configuredCapability === capability;
+                return false;
+            });
+        }
+        const costEntry = entries[0];
         // 协议层优先级最高：协议决定 API 端点，明确属于其他能力时直接排除，
         // 防止用户将 video/image/audio 协议的模型误标为 text 后混入文本下拉。
         const protocolCapability = modelProtocolCapability(costEntry?.protocol);

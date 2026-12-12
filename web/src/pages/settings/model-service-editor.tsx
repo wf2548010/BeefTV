@@ -202,20 +202,23 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         return !problem;
     };
     const applyCatalog = (result: ChannelModelFetchResult) => {
-        const byId = new Map(catalog.map((item) => [item.id, item]));
-        for (const item of result.catalog) byId.set(item.id, item);
-        for (const id of result.models) if (!byId.has(id)) byId.set(id, { id });
+        const rowKey = (item: ChannelModelCatalogItem) => `${item.id}\0${item.modelType || ""}`;
+        const byRow = new Map(catalog.map((item) => [rowKey(item), item]));
+        for (const item of result.catalog) byRow.set(rowKey(item), item);
+        for (const id of result.models) {
+            if (![...byRow.values()].some((item) => item.id === id)) byRow.set(`${id}\0`, { id });
+        }
         const fetchedIds = new Set([...result.models, ...result.catalog.map((item) => item.id)]);
         setSourceCatalogIds((current) => new Set([...current, ...fetchedIds]));
-        const next = [...byId.values()];
+        const next = [...byRow.values()];
         const profiles = next.map((item) => serviceModelProfile(draft, item, protocols));
         // Catalog refresh enriches new entries; explicitly configured profiles win.
         const enriched = mergeFetchedChannelModelProfiles({ ...draft, modelProfiles: [] }, result.catalog);
-        const existingByModel = new Map((draft.modelProfiles ?? []).map((item) => [item.model, item]));
+        const existingByModelCap = new Map((draft.modelProfiles ?? []).map((item) => [`${item.model}\0${item.capability || ""}`, item]));
         setDraft((current) => ({ ...current, modelProfiles: profiles.map((profile) => {
             if (protocols.some((item) => item.value === profile.protocol && item.module)) return profile;
-            const previous = existingByModel.get(profile.model);
-            const metadata = enriched.find((item) => item.model === profile.model);
+            const previous = existingByModelCap.get(`${profile.model}\0${profile.capability || ""}`);
+            const metadata = enriched.find((item) => item.model === profile.model && item.capability === profile.capability);
             if (!metadata?.capabilityConfig) return profile;
             if (previous && (hasUserModelCapability(previous) || previous.capabilityConfig) && previous.capability === profile.capability && !metadata.imageCapabilitiesVersion && !metadata.videoCapabilitiesVersion) return profile;
             return { ...profile, capabilityConfig: metadata.capabilityConfig };
@@ -265,12 +268,19 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
             ...capabilityForAssignedProtocol(profile, definition.value, protocols, { keepNonMediaExisting: true }),
         };
     };
-    const changeModelCapability = (id: string, capability: ModelCapability) => {
-        const existingItem = catalog.find((candidate) => candidate.id === id) || { id };
+    const changeModelCapability = (id: string, capability: ModelCapability, fromCapability?: ModelCapability) => {
+        const existingItem = catalog.find((candidate) => candidate.id === id && (!fromCapability || candidate.modelType === fromCapability)) || catalog.find((candidate) => candidate.id === id) || { id };
         const nextItem: ChannelModelCatalogItem = { ...existingItem, modelType: capability };
         const profile = withSiblingProtocol(draft, serviceModelProfile(draft, nextItem, protocols, capability));
-        setCatalog((current) => current.some((item) => item.id === id) ? current.map((item) => item.id === id ? nextItem : item) : [...current, nextItem]);
-        setDraft((current) => ({ ...current, modelProfiles: [...(current.modelProfiles || []).filter((p) => p.model !== id), profile] }));
+        setCatalog((current) => {
+            const match = (item: ChannelModelCatalogItem) => item.id === id && (!fromCapability || item.modelType === fromCapability || (!item.modelType && !fromCapability));
+            if (current.some(match)) return current.map((item) => match(item) ? nextItem : item);
+            return [...current, nextItem];
+        });
+        setDraft((current) => {
+            const keep = (current.modelProfiles || []).filter((p) => !(p.model === id && (!fromCapability || p.capability === fromCapability)));
+            return { ...current, modelProfiles: [...keep.filter((p) => !(p.model === id && p.capability === capability)), profile] };
+        });
         if (draft.models.includes(id) && !profile.protocol) {
             setNotice("请在高级模型设置中，为这个模型选择服务商要求的接口格式。");
             setEditingCapabilities(true);
@@ -278,10 +288,17 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         setError("");
     };
     const toggleModel = (id: string, enabled: boolean) => {
-        const item = catalog.find((candidate) => candidate.id === id) || { id };
-        const profile = withSiblingProtocol(draft, serviceModelProfile(draft, item, protocols));
-        setDraft((current) => ({ ...current, models: enabled ? [...new Set([...current.models, id])] : current.models.filter((model) => model !== id), modelProfiles: [...(current.modelProfiles || []).filter((p) => p.model !== id), profile] }));
-        if (enabled && !profile.protocol) {
+        const items = catalog.filter((candidate) => candidate.id === id);
+        const rows = items.length ? items : [{ id }];
+        const profiles = rows.map((item) => withSiblingProtocol(draft, serviceModelProfile(draft, item, protocols)));
+        setDraft((current) => ({
+            ...current,
+            models: enabled ? [...new Set([...current.models, id])] : current.models.filter((model) => model !== id),
+            modelProfiles: enabled
+                ? [...(current.modelProfiles || []).filter((p) => p.model !== id), ...profiles]
+                : (current.modelProfiles || []).filter((p) => p.model !== id),
+        }));
+        if (enabled && profiles.some((profile) => !profile.protocol)) {
             setNotice("请在高级模型设置中，按服务商文档选择接口格式。视频接口的地址和格式可能不同。");
             setEditingCapabilities(true);
         }
@@ -359,7 +376,11 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
     const save = async () => {
         if (!validateConnection()) { setStep(0); return; }
         if (!draft.models.length) { setError("请至少选择或添加一个模型"); return; }
-        const profiles = isTopazUpscaleChannel(draft) ? draft.modelProfiles || [] : draft.models.map((id) => withSiblingProtocol(draft, serviceModelProfile(draft, catalog.find((item) => item.id === id) || { id }, protocols)));
+        const profiles = isTopazUpscaleChannel(draft) ? draft.modelProfiles || [] : draft.models.flatMap((id) => {
+            const items = catalog.filter((item) => item.id === id);
+            const rows = items.length ? items : [{ id }];
+            return rows.map((item) => withSiblingProtocol(draft, serviceModelProfile(draft, item, protocols)));
+        });
         const missing = profiles.find((profile) => !profile.protocol);
         if (missing) {
             setError(`${missing.model} 还需要选择接口格式，请打开高级模型设置`);
@@ -523,7 +544,8 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                         const receipt = currentModelConnectionReceipt(receipts, draft, item.id);
                         const displayName = item.displayName || item.id;
                         const isManualItem = !sourceCatalogIds.has(item.id);
-                        return <label key={item.id} className="model-service-model"><Checkbox disabled={busy} checked={draft.models.includes(item.id)} onChange={(event) => toggleModel(item.id, event.target.checked)} /><span><strong>{displayName}</strong>{displayName !== item.id && <small>{item.id}</small>}</span><span className="model-service-kind-wrap" onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}><Select aria-label={`${displayName} 模型类型`} className="model-service-kind" size="small" variant="borderless" popupMatchSelectWidth={false} classNames={{ popup: { root: "model-service-type-select-popup" } }} disabled={busy} value={profile.capability} options={Object.entries(CAPABILITY_LABELS).map(([value, label]) => ({ value, label }))} onChange={(nextCapability) => changeModelCapability(item.id, nextCapability)} /></span><small title={receipt?.detail}>{receipt ? receipt.success ? "测试通过" : "测试失败" : "未测试"}</small>{isManualItem && <span className="model-service-row-actions" onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}><button type="button" className="model-service-icon-btn" aria-label={`修改模型 ${item.id}`} title="修改模型 ID" disabled={busy} onClick={() => startEditManual(item.id)}><Pencil size={13} /></button><button type="button" className="model-service-icon-btn is-danger" aria-label={`删除模型 ${item.id}`} title="删除模型" disabled={busy} onClick={() => removeManualModel(item.id)}><Trash2 size={13} /></button></span>}</label>;
+                        const rowKey = `${item.id}:${item.modelType || profile.capability || ""}`;
+                        return <label key={rowKey} className="model-service-model"><Checkbox disabled={busy} checked={draft.models.includes(item.id)} onChange={(event) => toggleModel(item.id, event.target.checked)} /><span><strong>{displayName}</strong>{displayName !== item.id && <small>{item.id}</small>}</span><span className="model-service-kind-wrap" onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}><Select aria-label={`${displayName} 模型类型`} className="model-service-kind" size="small" variant="borderless" popupMatchSelectWidth={false} classNames={{ popup: { root: "model-service-type-select-popup" } }} disabled={busy} value={profile.capability} options={Object.entries(CAPABILITY_LABELS).map(([value, label]) => ({ value, label }))} onChange={(nextCapability) => changeModelCapability(item.id, nextCapability, item.modelType || profile.capability)} /></span><small title={receipt?.detail}>{receipt ? receipt.success ? "测试通过" : "测试失败" : "未测试"}</small>{isManualItem && <span className="model-service-row-actions" onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}><button type="button" className="model-service-icon-btn" aria-label={`修改模型 ${item.id}`} title="修改模型 ID" disabled={busy} onClick={() => startEditManual(item.id)}><Pencil size={13} /></button><button type="button" className="model-service-icon-btn is-danger" aria-label={`删除模型 ${item.id}`} title="删除模型" disabled={busy} onClick={() => removeManualModel(item.id)}><Trash2 size={13} /></button></span>}</label>;
                     }) : <div className="model-service-empty"><Search size={23} /><strong>{query ? "没有找到匹配的模型" : "添加你的第一个模型"}</strong><p>{query ? "换个关键词，或在下方手动添加。" : "读取服务商的模型目录，或填写准确的模型 ID。"}</p></div>}
                 </div>
                 <div className={`model-service-manual${editingManualId !== null ? " is-editing" : ""}`}><Input aria-label="模型 ID" placeholder={editingManualId !== null ? "修改模型 ID" : "手动输入模型 ID"} value={manualName} disabled={busy} onChange={(event) => setManualName(event.target.value)} onPressEnter={submitManual} /><Select aria-label="模型类型" placeholder="选择类型" value={manualCapability} disabled={busy} popupMatchSelectWidth={false} classNames={{ popup: { root: "model-service-type-select-popup" } }} onChange={setManualCapability} options={Object.entries(CAPABILITY_LABELS).map(([value, label]) => ({ value, label }))} /><Button type={editingManualId !== null ? "primary" : "default"} disabled={busy || protocolLoading || !manualName.trim()} onClick={submitManual}>{editingManualId !== null ? "保存修改" : "添加"}</Button>{editingManualId !== null && <Button disabled={busy} onClick={cancelEditManual}>取消</Button>}</div>

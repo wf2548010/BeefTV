@@ -99,16 +99,23 @@ export async function fetchChannelModels(channel: ModelChannel, viaBackend = fal
             protocol: channel.interfaceType || undefined,
         }, { timeout: 30_000, signal });
         if (managed && connectionEpoch !== getBeefTVConnectionEpoch()) throw new BeefTVConnectionChangedError();
-        const catalog = new Map<string, ChannelModelCatalogItem>();
+        // Same checkpoint can appear once per capability (image + video). Keep
+        // both catalog rows; models[] stays unique ids for selection.
+        const catalog: ChannelModelCatalogItem[] = [];
+        const seenRow = new Set<string>();
+        const modelIds = new Set<string>();
         for (const item of result.models || []) {
             const entry = typeof item === "string" ? sanitizeChannelModelCatalogItem({ id: item }) : sanitizeChannelModelCatalogItem(item);
             if (!entry) continue;
-            const existing = catalog.get(entry.id);
-            catalog.set(entry.id, existing || entry);
+            const rowKey = `${entry.id}\0${entry.modelType || ""}`;
+            if (seenRow.has(rowKey)) continue;
+            seenRow.add(rowKey);
+            catalog.push(entry);
+            modelIds.add(entry.id);
         }
         // Managed BeefTV catalog order is server-curated; preserve it instead of sorting alphabetically.
-        const models = managed ? Array.from(catalog.keys()) : Array.from(catalog.keys()).sort((a, b) => a.localeCompare(b));
-        const sortedCatalog = managed ? Array.from(catalog.values()) : Array.from(catalog.values()).sort((a, b) => a.id.localeCompare(b.id));
+        const models = managed ? Array.from(modelIds) : Array.from(modelIds).sort((a, b) => a.localeCompare(b));
+        const sortedCatalog = managed ? catalog : [...catalog].sort((a, b) => a.id.localeCompare(b.id) || String(a.modelType || "").localeCompare(String(b.modelType || "")));
         return { models, catalog: sortedCatalog };
     } catch (error) {
         // The backend has already classified and sanitized catalogue errors.

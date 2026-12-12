@@ -226,6 +226,40 @@ func TestReadingModelsOfAPluginChannelAsksThePlugin(t *testing.T) {
 	}
 }
 
+func TestReadingModelsKeepsSameIDAcrossCapabilities(t *testing.T) {
+	registry := moduleProviderRegistry(t)
+	adapter, _ := registry.Resolve("module-image")
+	provider := adapter.(protocol.ModuleProvider)
+	dir := t.TempDir()
+	script := `
+export async function submit() {}
+export async function query() {}
+export async function models(ctx) {
+  if (ctx.config.baseUrl !== 'http://127.0.0.1:8765') throw new Error('wrong address ' + ctx.config.baseUrl);
+  return [
+    { id: 'minimax-h3.safetensors', displayName: 'minimax-h3', capability: 'image' },
+    { id: 'minimax-h3.safetensors', displayName: 'minimax-h3', capability: 'video' },
+    { id: 'minimax-h3.safetensors', displayName: 'minimax-h3', capability: 'video' },
+  ];
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "provider.mjs"), []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	provider.Module, provider.Revision = filepath.Join(dir, "provider.mjs"), "dual-cap"
+	items, err := ListModuleProviderModels(context.Background(), provider, "http://127.0.0.1:8765", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(items))
+	for _, item := range items {
+		got = append(got, item.ID+"|"+item.DisplayName+"|"+item.ModelType)
+	}
+	if strings.Join(got, ",") != "minimax-h3.safetensors|minimax-h3|image,minimax-h3.safetensors|minimax-h3|video" {
+		t.Fatalf("items = %v", got)
+	}
+}
+
 func TestPluginWithoutModelListAsksForManualModels(t *testing.T) {
 	registry := moduleProviderRegistry(t)
 	adapter, _ := registry.Resolve("module-image")

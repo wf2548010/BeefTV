@@ -130,18 +130,21 @@ func ListModuleProviderModels(ctx context.Context, provider protocol.ModuleProvi
 	if len(provider.Info.Categories) == 1 {
 		fallback = string(provider.Info.Categories[0])
 	}
+	// Same checkpoint can appear once per capability (e.g. Tela image+video).
 	seen := make(map[string]bool, len(listed))
 	items := make([]modelcatalog.ChannelModelCatalogItem, 0, len(listed))
 	for _, item := range listed {
 		id := strings.TrimSpace(item.ID)
-		if id == "" || seen[id] {
+		modelType := modelcatalog.NormalizeCatalogModelType(firstNonEmpty(item.Capability, fallback))
+		key := id + "\x00" + modelType
+		if id == "" || seen[key] {
 			continue
 		}
-		seen[id] = true
+		seen[key] = true
 		items = append(items, modelcatalog.ChannelModelCatalogItem{
 			ID:          id,
 			DisplayName: strings.TrimSpace(item.DisplayName),
-			ModelType:   modelcatalog.NormalizeCatalogModelType(firstNonEmpty(item.Capability, fallback)),
+			ModelType:   modelType,
 		})
 	}
 	return items, nil

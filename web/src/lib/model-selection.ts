@@ -61,7 +61,7 @@ export function configuredModelDisplayName(config: AiConfig, value: string) {
 export function hasDeclaredModelCapability(config: AiConfig, model: string, capability: "image" | "video") {
     if (!config?.channels?.length) return false;
     const channel = resolveModelChannel(config, model);
-    const profile = channelModelProfile(channel, modelOptionName(model));
+    const profile = channelModelProfile(channel, modelOptionName(model), capability);
     if (!profile?.capabilityConfig?.[capability]) return false;
     const version = capability === "image" ? profile.imageCapabilitiesVersion : profile.videoCapabilitiesVersion;
     return Boolean(version?.trim()) || channel.scope === "system" || hasUserModelCapability(profile);
