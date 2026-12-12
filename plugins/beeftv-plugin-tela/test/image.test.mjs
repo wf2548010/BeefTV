@@ -149,7 +149,7 @@ test("a single reference image is sent as image string and refs", async () => {
   assert.deepEqual(body.refs, ["data:image/png;base64,only"]);
 });
 
-test("canvas and mask options post edits even without reference images", async () => {
+test("canvas and mask options without reference images post generations", async () => {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
@@ -169,7 +169,7 @@ test("canvas and mask options post edits even without reference images", async (
     },
     ctx(fetchImpl),
   );
-  assert.equal(calls[0].url, "http://127.0.0.1:8765/v1/images/edits");
+  assert.equal(calls[0].url, "http://127.0.0.1:8765/v1/images/generations");
   const body = JSON.parse(calls[0].init.body);
   assert.deepEqual(body.options, [
     "canvas=data:image/png;base64,c",

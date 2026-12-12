@@ -29,19 +29,6 @@ function seedOf(request) {
   return undefined;
 }
 
-function optionName(entry) {
-  const text = String(entry);
-  const eq = text.indexOf("=");
-  return (eq === -1 ? text : text.slice(0, eq)).trim();
-}
-
-function hasCanvasOrMask(options) {
-  return options.some((entry) => {
-    const name = optionName(entry);
-    return name === "canvas" || name === "mask";
-  });
-}
-
 function imageRefs(request) {
   const collected = collectImageRefs(request);
   const refs = [...collected.refs];
@@ -103,8 +90,7 @@ export async function submitImage(request, ctx) {
   try {
     const refs = imageRefs(request);
     const options = buildTelaImageOptions(request);
-    const edit = refs.length > 0 || hasCanvasOrMask(options);
-    path = edit ? "/v1/images/edits" : "/v1/images/generations";
+    path = refs.length > 0 ? "/v1/images/edits" : "/v1/images/generations";
     body = buildBody(request, refs, options);
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
