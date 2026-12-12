@@ -21,7 +21,6 @@ const NotFound = lazy(() => import("@/pages/not-found"));
 const PluginsPage = lazy(() => import("@/pages/plugins"));
 const ProjectDetailPage = lazy(loadProjectDetailPage);
 const SettingsPage = lazy(() => import("@/pages/settings"));
-const StoryboardPage = lazy(() => import("@/pages/storyboard"));
 const SkillsPage = lazy(() => import("@/pages/skills/marketplace"));
 const TestVoiceRecording = lazy(() => import("@/pages/test-voice-recording"));
 const UserLayout = lazy(() => import("@/layouts/user-layout"));
@@ -109,7 +108,6 @@ export const router = createWorkspaceRouter([
         errorElement: <RouteErrorPage />,
         children: [
             { path: "/", element: deferred(<HomePage />) },
-            { path: "/storyboard", element: deferred(<StoryboardPage />) },
             { path: "/create", element: deferred(<CreatePage />) },
             {
                 path: "/tasks",
