@@ -4,12 +4,16 @@
 
 ## 安装与试用
 
+`beeftv-plugin-tela` 是随包内置插件（与 LL2 / 银盛等同级）。新工作区启动后会自动出现在服务商列表，无需手动安装。
+
 1. **先自行启动 Tela。** 在装有模型的机器上运行 `tela serve`。默认监听 `http://127.0.0.1:8765`。BeefTV 不会代你启动或管理这个进程。
-2. **在 BeefTV 里添加服务。** 打开 **模型配置 → 添加模型服务**，选择插件 **「Tela」**。
+2. **添加模型服务。** 打开 **模型配置 → 添加模型服务**，在服务商列表里选 **「Tela」**。
    - **Base URL** 默认是 `http://127.0.0.1:8765`（本机 `tela serve`）。
    - 远程 GPU 时，把 Base URL 改成那台机器上 `tela serve` 的地址。
    - **API Key** 可选。本机常见部署留空即可；服务要求 Bearer 时再填写。
 3. **测试连接 / 读取模型。** 保存前用「测试连接」确认能访问 `/health`，再用「读取模型」拉取 `/v1/models`。连不上时检查 `tela serve` 是否已启动、地址与防火墙。读不到列表时，也可以手动填写模型 ID。
+
+开发机若看不到「Tela」，重启一次 BeefTV / 本地 API，让官方插件对账把随包目录装进当前工作区。
 
 图片走 Tela `/v1/images/*`，视频走 `POST /v1/videos` 并轮询任务，完成后 BeefTV 使用内容地址下载成片。
 
@@ -44,6 +48,6 @@
 在 BeefTV 仓库根目录：
 
 ```bash
-node --test plugins/beeftv-plugin-tela/test/*.test.mjs
-beeftv plugin validate ./plugins/beeftv-plugin-tela
+node --test plugin-packages/beeftv-plugin-tela/test/*.test.mjs
+beeftv plugin validate ./plugin-packages/beeftv-plugin-tela
 ```

@@ -16,7 +16,7 @@
 
 ## 架构与包边界
 
-做一个 BeefTV 插件 `beeftv-plugin-tela`，代码落在仓库 `plugins/beeftv-plugin-tela/`（JS module provider），并纳入捆绑/可安装插件列表，使自定义渠道可选「Tela」：
+做一个 BeefTV 插件 `beeftv-plugin-tela`，代码落在仓库 `plugin-packages/beeftv-plugin-tela/`（JS module provider），并写入 `bundled-plugin-dirs.txt` / `BundledBuiltinPluginNames`，随包默认启用，使自定义渠道可直接选「Tela」：
 
 | 层 | 职责 |
 | --- | --- |
