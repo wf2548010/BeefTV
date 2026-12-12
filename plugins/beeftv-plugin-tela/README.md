@@ -1,0 +1,49 @@
+# beeftv-plugin-tela
+
+把 BeefTV 接到你自己启动的 `tela serve`，用于 MiniMax-H3 图片与视频。BeefTV 只连接，不负责拉起 Tela。
+
+## 安装与试用
+
+1. **先自行启动 Tela。** 在装有模型的机器上运行 `tela serve`。默认监听 `http://127.0.0.1:8765`。BeefTV 不会代你启动或管理这个进程。
+2. **在 BeefTV 里添加服务。** 打开 **模型配置 → 添加模型服务**，选择插件 **「Tela」**。
+   - **Base URL** 默认是 `http://127.0.0.1:8765`（本机 `tela serve`）。
+   - 远程 GPU 时，把 Base URL 改成那台机器上 `tela serve` 的地址。
+   - **API Key** 可选。本机常见部署留空即可；服务要求 Bearer 时再填写。
+3. **测试连接 / 读取模型。** 保存前用「测试连接」确认能访问 `/health`，再用「读取模型」拉取 `/v1/models`。连不上时检查 `tela serve` 是否已启动、地址与防火墙。读不到列表时，也可以手动填写模型 ID。
+
+图片走 Tela `/v1/images/*`，视频走 `POST /v1/videos` 并轮询任务，完成后 BeefTV 使用内容地址下载成片。
+
+## 高级：`providerOptions.tela`
+
+在生成请求里用 `providerOptions.tela` 传 Tela 专用参数。插件把这些键映射到请求体顶层字段，或 `options: ["key=value"]`。
+
+常用键：
+
+| 键 | 去向 | 说明 |
+| --- | --- | --- |
+| `refmod` | `options` | 参考调制，例如 `dama:1.0:1` |
+| `remake` | 顶层 | 非空且不是 `off` / `none` / `0` / `false` 时，参考视频排在参考图之前 |
+| `window_frames` | 顶层 | 滑窗帧数 |
+| `window_overlap` / `window_blend` / `window_rope` | 顶层 | 滑窗重叠、混合与 RoPE |
+| `shots` | 顶层，同时进入 `options` | 分镜文件，例如 `board.json` |
+| `preset` | `options` | 预设名 |
+| `canvas` / `mask` / `denoise` | `options` | 画布、蒙版、去噪 |
+| `frames` | 顶层 `frames` | 显式帧数。未给时由时长换算：`max(5, round(秒 × 24))` |
+| `seed` / `audio` / `pins` / `keyframe_until` | 顶层 | 种子、音频、钉点、关键帧截止 |
+| `sampler` / `steps` / `cfg` / `quant` / `crf` / `pix_fmt` | 顶层 | 采样与编码 |
+| `options` | 追加到 `options` | 额外的 `"key=value"` 字符串；与上表重复的键会被忽略 |
+
+`reset`、`device`、`models`、`spill_dir`、`ram_budget` 会被丢弃，不会发给 Tela。
+
+参考数量上限：图片 9、视频 16、音频 16。首尾帧由请求里的参考角色映射为 `first_frame` / `last_frame`。
+
+成功的视频会在 Tela 上保留产物，直到 Tela 自己的保留期限。BeefTV 下载的是内容 URL（`/v1/videos/{id}/content`）；插件在成功时**不会**对任务执行 `DELETE`。
+
+## 开发
+
+在 BeefTV 仓库根目录：
+
+```bash
+node --test plugins/beeftv-plugin-tela/test/*.test.mjs
+beeftv plugin validate ./plugins/beeftv-plugin-tela
+```
