@@ -1,0 +1,45 @@
+{
+  "name": "beeftv-plugin-tela",
+  "version": "0.1.0",
+  "description": "Connect BeefTV to local or remote tela serve for MiniMax-H3 image and video.",
+  "type": "module",
+  "keywords": ["beeftv-plugin"],
+  "author": "BeefTV Contributors",
+  "beeftv": {
+    "name": "Tela",
+    "permissions": ["generation.run", "media.read"],
+    "configuration": {
+      "fields": [
+        {
+          "name": "baseUrl",
+          "type": "url",
+          "label": "Tela Base URL",
+          "required": true,
+          "default": "http://127.0.0.1:8765",
+          "description": "Address of tela serve. Start tela yourself; BeefTV only connects."
+        },
+        {
+          "name": "apiKey",
+          "type": "secret",
+          "label": "API Key",
+          "required": false,
+          "description": "Optional. Leave empty for typical local tela serve."
+        }
+      ]
+    },
+    "contributes": {
+      "providers": [
+        {
+          "id": "tela",
+          "label": "Tela",
+          "module": "./provider.mjs",
+          "capabilities": ["image", "video"],
+          "scopes": ["user.custom-channel", "canvas", "creation", "agent"],
+          "baseUrl": "http://127.0.0.1:8765",
+          "requiresPublicMediaUrls": false,
+          "auth": { "type": "none" }
+        }
+      ]
+    }
+  }
+}
