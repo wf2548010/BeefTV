@@ -7,7 +7,6 @@ const TOP_LEVEL_KEYS = [
   "sampler",
   "steps",
   "cfg",
-  "quant",
   "crf",
   "pix_fmt",
   "window_frames",
@@ -17,12 +16,25 @@ const TOP_LEVEL_KEYS = [
   "remake",
   "pins",
   "keyframe_until",
-  "shots",
 ];
 
-const OPTION_KEYS = ["refmod", "canvas", "mask", "denoise", "preset", "shots"];
+const OPTION_KEYS = ["refmod", "canvas", "mask", "denoise"];
 
-const BLOCKED_OPTION_KEYS = new Set(["reset", "device", "models", "spill_dir", "ram_budget"]);
+const BLOCKED_OPTION_KEYS = new Set([
+  "reset",
+  "device",
+  "models",
+  "spill_dir",
+  "ram_budget",
+  "shots",
+  "storyboard",
+  "preset",
+  "quant",
+]);
+
+function isBlockedKey(key) {
+  return BLOCKED_OPTION_KEYS.has(String(key).trim().toLowerCase());
+}
 
 function telaOptions(request) {
   const tela = request?.providerOptions?.tela;
@@ -47,7 +59,7 @@ export function buildTelaImageOptions(request) {
   const seen = new Set();
   for (const key of OPTION_KEYS) {
     const value = tela[key];
-    if (value === undefined || value === null || BLOCKED_OPTION_KEYS.has(key)) continue;
+    if (value === undefined || value === null || isBlockedKey(key)) continue;
     options.push(`${key}=${value}`);
     seen.add(key);
   }
@@ -55,7 +67,7 @@ export function buildTelaImageOptions(request) {
   for (const entry of extra) {
     if (entry == null || entry === "") continue;
     const key = optionKey(entry);
-    if (BLOCKED_OPTION_KEYS.has(key) || seen.has(key)) continue;
+    if (isBlockedKey(key) || seen.has(key)) continue;
     options.push(String(entry));
     seen.add(key);
   }
@@ -86,7 +98,7 @@ export function buildTelaVideoFields(request) {
 
   for (const key of TOP_LEVEL_KEYS) {
     const value = tela[key];
-    if (value === undefined || value === null || BLOCKED_OPTION_KEYS.has(key)) continue;
+    if (value === undefined || value === null || isBlockedKey(key)) continue;
     body[key] = value;
   }
 

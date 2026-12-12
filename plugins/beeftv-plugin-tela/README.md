@@ -25,15 +25,15 @@
 | `remake` | 顶层 | 非空且不是 `off` / `none` / `0` / `false` 时，参考视频排在参考图之前 |
 | `window_frames` | 顶层 | 滑窗帧数 |
 | `window_overlap` / `window_blend` / `window_rope` | 顶层 | 滑窗重叠、混合与 RoPE |
-| `shots` | 顶层，同时进入 `options` | 分镜文件，例如 `board.json` |
-| `preset` | `options` | 预设名 |
 | `canvas` / `mask` / `denoise` | `options` | 画布、蒙版、去噪 |
 | `frames` | 顶层 `frames` | 显式帧数。未给时由时长换算：`max(5, round(秒 × 24))` |
 | `seed` / `audio` / `pins` / `keyframe_until` | 顶层 | 种子、音频、钉点、关键帧截止 |
-| `sampler` / `steps` / `cfg` / `quant` / `crf` / `pix_fmt` | 顶层 | 采样与编码 |
+| `sampler` / `steps` / `cfg` / `crf` / `pix_fmt` | 顶层 | 采样与编码 |
 | `options` | 追加到 `options` | 额外的 `"key=value"` 字符串；与上表重复的键会被忽略 |
 
-`reset`、`device`、`models`、`spill_dir`、`ram_budget` 会被丢弃，不会发给 Tela。
+`shots` / 分镜（storyboard）、`preset`、`quant` **不能**经 HTTP 传给 Tela。写在 `providerOptions.tela` 上或 `options` 数组里的 `shots=`、`storyboard=`、`preset=`、`quant=` 都会被忽略，不会转发。`preset` 和 `quant` 请在启动 `tela serve` 时用启动参数设置。分镜 / `shots` 需要以后的 HTTP 支持。
+
+`reset`、`device`、`models`、`spill_dir`、`ram_budget` 同样会被丢弃。上述拒绝键不区分大小写，不会发给 Tela。
 
 参考数量上限：图片 9、视频 16、音频 16。首尾帧由请求里的参考角色映射为 `first_frame` / `last_frame`。
 

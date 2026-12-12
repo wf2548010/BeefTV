@@ -118,36 +118,84 @@ test("blocked keys stay out of options", () => {
         refmod: "dama:1.0:1",
         preset: "viggle-remake",
         shots: "board.json",
-        options: ["device=cuda", "preset=extra", "reset=1", "models=/x", "spill_dir=/y", "ram_budget=1"],
+        quant: "int8",
+        storyboard: "board.json",
+        options: [
+          "device=cuda",
+          "preset=extra",
+          "shots=board.json",
+          "quant=int8",
+          "storyboard=board.json",
+          "reset=1",
+          "models=/x",
+          "spill_dir=/y",
+          "ram_budget=1",
+        ],
       },
     },
   });
-  assert.equal(body.shots, "board.json");
+  assert.equal("shots" in body, false);
+  assert.equal("preset" in body, false);
+  assert.equal("quant" in body, false);
+  assert.equal("storyboard" in body, false);
   assert.equal("reset" in body, false);
   assert.equal("device" in body, false);
-  assert.ok(body.options.includes("shots=board.json"));
-  assert.deepEqual(body.options, ["refmod=dama:1.0:1", "preset=viggle-remake", "shots=board.json"]);
+  assert.equal(body.options.some((entry) => String(entry).startsWith("shots=")), false);
+  assert.equal(body.options.some((entry) => String(entry).startsWith("preset=")), false);
+  assert.equal(body.options.some((entry) => String(entry).startsWith("quant=")), false);
+  assert.equal(body.options.some((entry) => String(entry).startsWith("storyboard=")), false);
+  assert.deepEqual(body.options, ["refmod=dama:1.0:1"]);
 });
 
-test("shots is copied to the top-level body and emitted as shots= in options", () => {
+test("shots preset and quant are not forwarded over HTTP", () => {
   const body = buildTelaVideoFields({
     prompt: "p",
-    providerOptions: { tela: { shots: "board.json" } },
+    providerOptions: {
+      tela: {
+        shots: "board.json",
+        preset: "viggle-remake",
+        quant: "int8",
+        storyboard: "board.json",
+        remake: "on",
+        window_frames: 124,
+        window_overlap: 22,
+        refmod: "dama:1.0:1",
+      },
+    },
   });
-  assert.equal(body.shots, "board.json");
-  assert.deepEqual(body.options, ["shots=board.json"]);
+  assert.equal("shots" in body, false);
+  assert.equal("preset" in body, false);
+  assert.equal("quant" in body, false);
+  assert.equal("storyboard" in body, false);
+  assert.equal(body.remake, "on");
+  assert.equal(body.window_frames, 124);
+  assert.equal(body.window_overlap, 22);
+  assert.deepEqual(body.options, ["refmod=dama:1.0:1"]);
 });
 
-test("explicit preset wins over a duplicate preset in tela.options", () => {
+test("preset and shots in the extra options array are dropped", () => {
   const options = buildTelaImageOptions({
     providerOptions: {
       tela: {
         preset: "viggle-remake",
-        options: ["preset=extra", "denoise=0.4"],
+        shots: "board.json",
+        quant: "int8",
+        options: ["preset=extra", "shots=other.json", "quant=fp8", "denoise=0.4"],
       },
     },
   });
-  assert.deepEqual(options, ["preset=viggle-remake", "denoise=0.4"]);
+  assert.deepEqual(options, ["denoise=0.4"]);
+});
+
+test("blocked keys are matched case-insensitively", () => {
+  const options = buildTelaImageOptions({
+    providerOptions: {
+      tela: {
+        options: ["Device=cuda", "RESET=1", "Shots=board.json", "PRESET=viggle", "Quant=int8", "denoise=0.2"],
+      },
+    },
+  });
+  assert.deepEqual(options, ["denoise=0.2"]);
 });
 
 test("image options drop blocked keys from the extra options array", () => {
