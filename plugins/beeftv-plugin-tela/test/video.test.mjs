@@ -68,25 +68,54 @@ test("queryVideo maps queued and in_progress to processing", async () => {
   }
 });
 
-test("queryVideo returns the same-host content url and best-effort deletes", async () => {
+test("queryVideo returns the same-host content url and does not delete", async () => {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, method: init?.method || "GET" });
+    if ((init?.method || "GET") === "DELETE") throw new Error("delete must not run");
     if (url.endsWith("/content")) return { ok: true, status: 200, json: async () => ({}) };
-    if ((init?.method || "GET") === "DELETE") throw new Error("delete failed http://127.0.0.1:8765");
     return jsonResponse({ id: "vid_001", status: "completed" });
   };
   const result = await queryVideo("vid_001", request, ctx(fetchImpl, "http://10.0.0.8:8765/"));
   assert.deepEqual(calls.map((call) => `${call.method} ${call.url}`), [
     "GET http://10.0.0.8:8765/v1/videos/vid_001",
     "GET http://10.0.0.8:8765/v1/videos/vid_001/content",
-    "DELETE http://10.0.0.8:8765/v1/videos/vid_001",
   ]);
   assert.deepEqual(result, {
     taskId: "vid_001",
     status: "succeeded",
     result: { videos: [{ url: "http://10.0.0.8:8765/v1/videos/vid_001/content" }] },
   });
+});
+
+test("queryVideo throws on poll and content-probe network failures", async () => {
+  await assert.rejects(
+    () =>
+      queryVideo(
+        "vid_001",
+        request,
+        ctx(async () => {
+          throw new Error("connect ECONNREFUSED");
+        }),
+      ),
+    /ECONNREFUSED/,
+  );
+
+  const calls = [];
+  await assert.rejects(
+    () =>
+      queryVideo(
+        "vid_001",
+        request,
+        ctx(async (url, init) => {
+          calls.push({ url, method: init?.method || "GET" });
+          if (url.endsWith("/content")) throw new Error("socket hang up");
+          return jsonResponse({ id: "vid_001", status: "completed" });
+        }),
+      ),
+    /socket hang up/,
+  );
+  assert.deepEqual(calls.map((call) => call.method), ["GET", "GET"]);
 });
 
 test("queryVideo failed status is Chinese and has no url", async () => {

@@ -87,29 +87,11 @@ export async function submitVideo(request, ctx) {
   return { taskId, status: "processing" };
 }
 
-async function bestEffortDelete(ctx, taskId) {
-  try {
-    await telaFetch(ctx, videoPath(taskId), { method: "DELETE" });
-  } catch {
-    // Completed videos are already addressable; a cleanup failure must not fail the task.
-  }
-}
-
 export async function queryVideo(taskId, _request, ctx) {
-  let response;
-  try {
-    response = await telaFetch(ctx, videoPath(taskId));
-  } catch {
-    return { taskId, status: "failed", message: UNREACHABLE };
-  }
-  if (!response?.ok) return failed(taskId, await errorDetail(response));
+  const response = await telaFetch(ctx, videoPath(taskId));
+  if (!response?.ok) throw new Error(UNREACHABLE);
 
-  let payload;
-  try {
-    payload = await response.json();
-  } catch {
-    return failed(taskId, "");
-  }
+  const payload = await response.json();
 
   if (payload?.status === "queued" || payload?.status === "in_progress") {
     return { taskId, status: "processing" };
@@ -117,17 +99,11 @@ export async function queryVideo(taskId, _request, ctx) {
   if (payload?.status === "failed") return failed(taskId, reasonOf(payload));
   if (payload?.status !== "completed") return { taskId, status: "processing" };
 
-  let content;
-  try {
-    content = await telaFetch(ctx, `${videoPath(taskId)}/content`, {
-      headers: { Accept: "video/mp4, */*" },
-    });
-  } catch {
-    return { taskId, status: "failed", message: UNREACHABLE };
-  }
-  if (!content?.ok) return failed(taskId, await errorDetail(content));
+  const content = await telaFetch(ctx, `${videoPath(taskId)}/content`, {
+    headers: { Accept: "video/mp4, */*" },
+  });
+  if (!content?.ok) return failed(taskId, content ? await errorDetail(content) : "");
 
-  await bestEffortDelete(ctx, taskId);
   return {
     taskId,
     status: "succeeded",

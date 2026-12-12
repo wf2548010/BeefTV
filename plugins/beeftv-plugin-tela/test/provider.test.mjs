@@ -73,6 +73,20 @@ test("submit routes video requests after a healthy check", async () => {
   assert.equal(calls.some((call) => call.url.endsWith("/v1/images/generations")), false);
 });
 
+test("submit treats an empty videos array as image", async () => {
+  const { calls, fetchImpl } = router({
+    "/health": healthOk,
+    "POST /v1/images/generations": () =>
+      jsonResponse({ data: [{ url: "http://127.0.0.1:8765/v1/images/x/content" }] }),
+    "POST /v1/videos": () => jsonResponse({ id: "vid_should_not", status: "queued" }, 202),
+  });
+  const result = await submit({ model: "m", prompt: "portrait", videos: [] }, ctx(fetchImpl));
+  assert.equal(result.status, "succeeded");
+  assert.equal(result.result.images[0].url, "http://127.0.0.1:8765/v1/images/x/content");
+  assert.equal(calls.filter((call) => call.url.endsWith("/v1/videos")).length, 0);
+  assert.equal(calls.filter((call) => call.url.endsWith("/v1/images/generations")).length, 1);
+});
+
 test("submit routes image requests when the request is not video", async () => {
   const { calls, fetchImpl } = router({
     "/health": healthOk,
