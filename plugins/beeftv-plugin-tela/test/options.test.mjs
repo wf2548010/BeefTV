@@ -125,7 +125,29 @@ test("blocked keys stay out of options", () => {
   assert.equal(body.shots, "board.json");
   assert.equal("reset" in body, false);
   assert.equal("device" in body, false);
-  assert.deepEqual(body.options, ["refmod=dama:1.0:1", "preset=viggle-remake", "preset=extra"]);
+  assert.ok(body.options.includes("shots=board.json"));
+  assert.deepEqual(body.options, ["refmod=dama:1.0:1", "preset=viggle-remake", "shots=board.json"]);
+});
+
+test("shots is copied to the top-level body and emitted as shots= in options", () => {
+  const body = buildTelaVideoFields({
+    prompt: "p",
+    providerOptions: { tela: { shots: "board.json" } },
+  });
+  assert.equal(body.shots, "board.json");
+  assert.deepEqual(body.options, ["shots=board.json"]);
+});
+
+test("explicit preset wins over a duplicate preset in tela.options", () => {
+  const options = buildTelaImageOptions({
+    providerOptions: {
+      tela: {
+        preset: "viggle-remake",
+        options: ["preset=extra", "denoise=0.4"],
+      },
+    },
+  });
+  assert.deepEqual(options, ["preset=viggle-remake", "denoise=0.4"]);
 });
 
 test("image options drop blocked keys from the extra options array", () => {

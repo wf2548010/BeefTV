@@ -20,7 +20,7 @@ const TOP_LEVEL_KEYS = [
   "shots",
 ];
 
-const OPTION_KEYS = ["refmod", "canvas", "mask", "denoise", "preset"];
+const OPTION_KEYS = ["refmod", "canvas", "mask", "denoise", "preset", "shots"];
 
 const BLOCKED_OPTION_KEYS = new Set(["reset", "device", "models", "spill_dir", "ram_budget"]);
 
@@ -44,16 +44,20 @@ function remakeActive(value) {
 export function buildTelaImageOptions(request) {
   const tela = telaOptions(request);
   const options = [];
+  const seen = new Set();
   for (const key of OPTION_KEYS) {
     const value = tela[key];
     if (value === undefined || value === null || BLOCKED_OPTION_KEYS.has(key)) continue;
     options.push(`${key}=${value}`);
+    seen.add(key);
   }
   const extra = Array.isArray(tela.options) ? tela.options : [];
   for (const entry of extra) {
     if (entry == null || entry === "") continue;
-    if (BLOCKED_OPTION_KEYS.has(optionKey(entry))) continue;
+    const key = optionKey(entry);
+    if (BLOCKED_OPTION_KEYS.has(key) || seen.has(key)) continue;
     options.push(String(entry));
+    seen.add(key);
   }
   return options;
 }
